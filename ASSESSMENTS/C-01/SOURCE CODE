@@ -1,0 +1,146 @@
+"""ShopSphere scalability audit: M1-M5
+Run with: python shopsphere_scalability_audit.py
+"""
+import math
+
+SERVER_SPEED = 10**8  # basic operations per second
+
+
+def show_result(name, operations):
+    seconds = operations / SERVER_SPEED
+    print(f"{name}: {operations:,.0f} operations, {seconds:.6f} seconds")
+
+
+# M1: Duplicate-listing detector
+# Exact number of pair comparisons; avoids running the slow O(n^2) loop for huge n.
+def m1_comparisons(n):
+    return n * (n - 1) // 2
+
+
+def find_duplicates(products):
+    """Simple original all-pairs detector for a small list of (title, seller) tuples."""
+    duplicates = []
+    comparisons = 0
+    for i in range(len(products) - 1):
+        for j in range(i + 1, len(products)):
+            comparisons += 1
+            if products[i][0] == products[j][0] and products[i][1] == products[j][1]:
+                duplicates.append(j)
+    return duplicates, comparisons
+
+
+# M2: API rate limiter. i takes values 1, 2, 4, ... while i < n.
+def m2_audits(n):
+    if n <= 1:
+        return 0
+    return 2 ** math.ceil(math.log2(n)) - 1
+
+
+def m2_audits_by_loop(n):
+    i = 1
+    count = 0
+    while i < n:
+        for _ in range(i):
+            count += 1
+        i *= 2
+    return count
+
+
+# M3: Product search
+# Sequential search returns (index, comparisons).
+def sequential_search(items, key):
+    comparisons = 0
+    for index, item in enumerate(items):
+        comparisons += 1
+        if item == key:
+            return index, comparisons
+    return -1, comparisons
+
+
+# Binary search requires items to be sorted.
+def binary_search(items, key):
+    low, high = 0, len(items) - 1
+    comparisons = 0
+    while low <= high:
+        mid = (low + high) // 2
+        comparisons += 1
+        if items[mid] == key:
+            return mid, comparisons
+        elif key < items[mid]:
+            high = mid - 1
+        else:
+            low = mid + 1
+    return -1, comparisons
+
+
+# M4: Recommendation engine recurrence estimates, assuming T(1)=1
+# and n is a power of two.
+def m4_current(n):
+    return 2 * n * n - n
+
+
+def m4_proposed(n):
+    # Approximation for general n; exact recurrence formula when n is a power of 2.
+    return n * math.log2(n) + n
+
+
+# M5: Sales analytics recurrence, assuming T(1)=1 and n is a power of two.
+def m5_sales(n):
+    # Recursion-tree estimate for general n; exact when n is a power of 2.
+    k = math.log2(n)
+    return n * k * (k + 1) / 2 + n
+
+
+def report_generator(n):
+    return 3 * n * n + 10 * n * math.log2(n) + 50
+
+
+def main():
+    n = 1_000_000
+    print("SHOPSPHERE SCALABILITY AUDIT")
+    print("Input size:", f"{n:,}")
+    print("Server speed:", f"{SERVER_SPEED:,}", "operations/second\n")
+
+    # M1
+    m1_ops = m1_comparisons(n)
+    show_result("M1 Duplicate detector", m1_ops)
+
+    # M2
+    m2_ops = m2_audits(n)
+    show_result("M2 API rate limiter", m2_ops)
+
+    # M3: worst-case comparison counts
+    s1_ops = n
+    s2_ops = math.floor(math.log2(n)) + 1
+    show_result("M3 Sequential search (worst case)", s1_ops)
+    show_result("M3 Binary search (worst case)", s2_ops)
+
+    # Recurrence estimates at n=1,000,000. Closed forms are exact for
+    # powers of two; using log2(n) gives an estimate for this input size.
+    print("\nRecurrence estimates at n=1,000,000:")
+    show_result("M4 Current recommendation engine", m4_current(n))
+    show_result("M4 Proposed recommendation engine", m4_proposed(n))
+    show_result("M5 Sales analytics engine", m5_sales(n))
+
+    # Small demonstration of actual searches and duplicate detection.
+    print("\nSMALL SAMPLE DEMO")
+    products = [
+        ("Phone", "SellerA"),
+        ("Laptop", "SellerB"),
+        ("Phone", "SellerA"),
+        ("Tablet", "SellerC"),
+    ]
+    duplicate_indices, pair_checks = find_duplicates(products)
+    print("Duplicate product indices (0-based):", duplicate_indices)
+    print("M1 sample pair comparisons:", pair_checks)
+
+    sorted_ids = [10, 20, 30, 40, 50, 60, 70]
+    print("Sequential search for 50:", sequential_search(sorted_ids, 50))
+    print("Binary search for 50:", binary_search(sorted_ids, 50))
+
+    print("\nReport generator f(n) at n=1,000,000:")
+    show_result("M5 report generator function", report_generator(n))
+
+
+if __name__ == "__main__":
+    main()
